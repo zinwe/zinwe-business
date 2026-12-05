@@ -1,0 +1,68 @@
+name: zinwe_business
+description: Zinwe Business, the owner and manager app (io.zinwe.business).
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: 3.5.0
+  go_router: 18.1.5
+  material_ui: 1.12.0
+  # Shared packages from zinwe-member, pinned to a core-vX.Y.Z tag. Never copy
+  # shared code into this repo; change it in zinwe-member and bump the tag.
+  # For local work on both repos, pubspec_overrides.yaml points at
+  # ../zinwe-member/packages/* (see README).
+  zinwe_api:
+    git:
+      url: https://github.com/zinwe/zinwe-member.git
+      path: packages/zinwe_api
+      ref: core-v0.1.0
+  zinwe_core:
+    git:
+      url: https://github.com/zinwe/zinwe-member.git
+      path: packages/zinwe_core
+      ref: core-v0.1.0
+  zinwe_ui:
+    git:
+      url: https://github.com/zinwe/zinwe-member.git
+      path: packages/zinwe_ui
+      ref: core-v0.1.0
+
+# The same tag again, as overrides. zinwe_core depends on zinwe_api by a path
+# inside zinwe-member; pub resolves that as "git at <commit>", which clashes
+# with "git at core-vX.Y.Z" above. Overriding every shared package with the tag
+# makes all of them, direct and transitive, resolve to the one tag. Bump the
+# ref here together with the ref above. (pubspec_overrides.yaml, when present,
+# replaces this whole block for local work.)
+dependency_overrides:
+  zinwe_api:
+    git:
+      url: https://github.com/zinwe/zinwe-member.git
+      path: packages/zinwe_api
+      ref: core-v0.1.0
+  zinwe_core:
+    git:
+      url: https://github.com/zinwe/zinwe-member.git
+      path: packages/zinwe_core
+      ref: core-v0.1.0
+  zinwe_ui:
+    git:
+      url: https://github.com/zinwe/zinwe-member.git
+      path: packages/zinwe_ui
+      ref: core-v0.1.0
+
+dev_dependencies:
+  flutter_launcher_icons: 0.14.4
+  flutter_lints: 6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/brand/zinwe-business-mark.jpg

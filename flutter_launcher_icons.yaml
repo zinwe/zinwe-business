@@ -1,0 +1,16 @@
+# Launcher icon for Zinwe Business (io.zinwe.business). Regenerate with:
+#   dart run flutter_launcher_icons
+# Source: .claude/claude-team/controller/marketing/brand-kit/logo/zinwe-business-mark.jpg
+# (copied to assets/brand/). The JPG has white padding: the mark fills ~59% of
+# it. An inset of 9% per side puts the mark at ~48% of the 108dp adaptive
+# canvas (~52dp, about 80% of the 66dp safe zone), the same size as the Zinwe
+# icon, so round masks never cut off the plus. The JPG's white matches the
+# background colour. No monochrome icon: a JPG has no transparency.
+flutter_launcher_icons:
+  android: true
+  ios: false
+  min_sdk_android: 24
+  image_path: assets/brand/zinwe-business-mark.jpg
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: assets/brand/zinwe-business-mark.jpg
+  adaptive_icon_foreground_inset: 9
