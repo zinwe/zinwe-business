@@ -8,8 +8,11 @@ plugins {
 
 // Release signing: android/key.properties (gitignored) names the upload key.
 // The upload keys live in .claude\vault\ and are never committed. Without the
-// file, release builds fall back to the debug key so local builds still work;
-// such an APK/AAB can't be uploaded to Play.
+// file a release build FAILS, unless it is asked for on purpose with
+// -PallowDebugSigning=true (Gradle) or ZINWE_ALLOW_DEBUG_SIGNING=true (env, for
+// flutter build, e.g. tools\check.ps1 -Release); such a build is debug-signed, can't be
+// uploaded to Play and must never go to testers (review a1a #8). The build
+// log always says which key signed a release.
 val keystorePropertiesFile = rootProject.file("key.properties")
 val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.exists()) {
@@ -17,6 +20,10 @@ val keystoreProperties = Properties().apply {
     }
 }
 val hasUploadKey = keystorePropertiesFile.exists()
+// `flutter build` does not pass ORG_GRADLE_PROJECT_* on, so the env var
+// ZINWE_ALLOW_DEBUG_SIGNING=true is the way to ask from a flutter command.
+val allowDebugSigning = (findProperty("allowDebugSigning") as String?)?.toBoolean() == true ||
+    System.getenv("ZINWE_ALLOW_DEBUG_SIGNING")?.toBoolean() == true
 
 android {
     namespace = "io.zinwe.business"
@@ -66,6 +73,30 @@ android {
         release {
             signingConfig = signingConfigs.getByName(if (hasUploadKey) "release" else "debug")
         }
+    }
+}
+
+// Fail fast, before anything compiles, when a release would be signed with
+// the debug key by accident.
+gradle.taskGraph.whenReady {
+    val release = allTasks.any { task ->
+        task.project == project && task.name.contains("Release") &&
+            (task.name.startsWith("assemble") || task.name.startsWith("bundle") ||
+                task.name.startsWith("package") || task.name.startsWith("sign"))
+    }
+    if (release) {
+        if (!hasUploadKey && !allowDebugSigning) {
+            throw GradleException(
+                "Release build without android/key.properties: it would be signed with the " +
+                    "debug key. Add key.properties (upload key from the vault), or pass " +
+                    "-PallowDebugSigning=true (env ZINWE_ALLOW_DEBUG_SIGNING=true with flutter build) " +
+                    "for a local-only build that never goes to testers.",
+            )
+        }
+        logger.lifecycle(
+            if (hasUploadKey) "Release signing: upload key (key.properties)"
+            else "Release signing: DEBUG key (allowDebugSigning). Local only: not for Play or testers.",
+        )
     }
 }
 

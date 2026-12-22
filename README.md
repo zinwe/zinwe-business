@@ -96,8 +96,13 @@ The script checks the package ID inside each file and that the destination is gi
 ## Signing
 
 The upload key lives in `.claude\vault\`. Create `android/key.properties` (gitignored) with `storeFile`,
-`storePassword`, `keyAlias`, `keyPassword` to sign release builds; without it, release builds use the debug key
-(fine locally, not uploadable to Play).
+`storePassword`, `keyAlias`, `keyPassword` to sign release builds. Without it a release build **fails**; for a
+local-only release build ask for the debug key on purpose (`$env:ZINWE_ALLOW_DEBUG_SIGNING='true'` for `flutter build`, or
+`-PallowDebugSigning=true`). The build log says which key signed it. `tools\check.ps1 -Release` builds a prod release
+APK that way and checks its permissions with aapt2.
+
+Backups: `allowBackup="false"`, `fullBackupContent="false"` and `dataExtractionRules` that exclude everything from
+cloud backup and device-to-device transfer (Android 12+); the owner signs in again on a new phone.
 
 ## Status
 
