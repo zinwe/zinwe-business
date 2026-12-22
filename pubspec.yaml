@@ -56,6 +56,16 @@ dependency_overrides:
       path: packages/zinwe_ui
       ref: core-v0.1.0
 
+# Encrypted offline store (zinwe_core, specs/v20.md §6.1). package:sqlite3
+# ships its native library through a build hook, and user defines are read
+# from the root pubspec of the app being built, so this block must match
+# zinwe-member's: sqlite3mc = SQLite3 Multiple Ciphers, used in its SQLCipher
+# scheme. Without it the store finds no cipher and stays in memory.
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlite3mc
+
 dev_dependencies:
   flutter_launcher_icons: 0.14.4
   flutter_lints: 6.0.0
