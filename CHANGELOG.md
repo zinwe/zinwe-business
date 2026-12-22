@@ -5,6 +5,14 @@
 - L75(2) / L78(5): the shared packages are pinned to `core-v0.2.0` (all six refs) and `pubspec.lock` is resolved
   against that tag. `pubspec_overrides.yaml` is no longer committed: it is gitignored and stays a local dev file
   (README "Shared packages").
+- MB6 (BE-04, BIZ-04): push wired. `main.dart` overrides `pushMessagingProvider` with `FirebasePushMessaging()` (no
+  Firebase config → push "unavailable", the app still runs); `PushHost` above the router registers this phone's
+  token with `app: "zinwe_business"`, makes the five Business channels, draws data-only approvals with Approve /
+  Decline (unlock required, answered in zinwe_core's background isolate) and opens a tapped push's screen
+  (`lib/src/routes.dart` `pushLocation`: Team today for every target until A3). Sign-out sends `DELETE
+  /api/push/device/` for this phone only and deletes the FCM token; never `/api/auth/logout/` (L54, V15).
+  **Needs `core-v0.3.0`** (MB6 is after `core-v0.2.0`): until the lead tags it and bumps the six refs, this code
+  builds only with the local `pubspec_overrides.yaml`.
 
 ## 0.1.0+1 · 2026-12-05 (A0.3 scaffold) · shared packages core-v0.1.0
 

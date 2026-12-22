@@ -9,7 +9,15 @@ Future<void> main() async {
   final environment = await AppEnvironment.load(AppKind.business);
   runApp(
     ProviderScope(
-      overrides: [appEnvironmentProvider.overrideWithValue(environment)],
+      overrides: [
+        appEnvironmentProvider.overrideWithValue(environment),
+        // MB6: FCM when this build has a Firebase config (copy-firebase.ps1);
+        // without one push reads "unavailable" and the app still runs.
+        // Owner approvals arrive data-only: zinwe_core draws them with
+        // Approve / Decline that need the phone unlocked, and answers them
+        // in a background isolate with the stored owner token.
+        pushMessagingProvider.overrideWithValue(FirebasePushMessaging()),
+      ],
       child: const ZinweBusinessApp(),
     ),
   );

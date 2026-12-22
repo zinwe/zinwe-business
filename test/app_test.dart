@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zinwe_business/src/app.dart';
+import 'package:zinwe_core/testing.dart';
 import 'package:zinwe_core/zinwe_core.dart';
 
 final _environment = AppEnvironment.resolve(
@@ -11,13 +12,22 @@ final _environment = AppEnvironment.resolve(
   buildNumber: '1',
 );
 
-Future<void> _pumpApp(WidgetTester tester, MemoryTokenStore tokens) async {
+Future<void> _pumpApp(
+  WidgetTester tester,
+  MemoryTokenStore tokens, {
+  PushMessaging push = const NoPushMessaging(),
+  FakeNotifyBridge? notify,
+  Future<void> Function()? serverSignOut,
+}) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         appEnvironmentProvider.overrideWithValue(_environment),
         tokenStoreProvider.overrideWithValue(tokens),
-        serverSignOutProvider.overrideWithValue(() async {}),
+        serverSignOutProvider.overrideWithValue(serverSignOut ?? () async {}),
+        pushMessagingProvider.overrideWithValue(push),
+        notifyBridgeProvider.overrideWithValue(notify ?? FakeNotifyBridge()),
+        notifyDispatcherHandleProvider.overrideWithValue(null),
       ],
       child: const ZinweBusinessApp(),
     ),

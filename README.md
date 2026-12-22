@@ -10,7 +10,7 @@ Shared code (API client, session, router, design) is **not** in this repo. It li
 zinwe-business/
 ├─ pubspec.yaml                zinwe_api / zinwe_core / zinwe_ui pinned to core-v0.2.0
 ├─ pubspec_overrides.yaml      LOCAL ONLY, gitignored: use ../zinwe-member/packages/* instead of the tag
-├─ lib/main.dart, lib/src/     app.dart, router.dart, screens/
+├─ lib/main.dart, lib/src/     app.dart, router.dart, routes.dart (push targets), screens/
 ├─ assets/brand/               zinwe-business-mark.jpg (launcher icon + sign-in mark)
 ├─ android/                    Kotlin DSL Gradle, flavours dev/prod
 └─ tools/                      check.ps1, copy-firebase.ps1
@@ -106,6 +106,11 @@ Never release with the override in place, and never copy shared code into this r
 ```
 
 The script checks the package ID inside each file and that the destination is gitignored; it never prints contents.
+
+Push (MB6) comes from zinwe_core: without the file the app runs with push "unavailable". With it, the owner's
+break / log-out asks arrive data-only and are drawn by zinwe_core's Android plugin with Approve / Decline; Android
+asks to unlock the phone before an action runs (`setAuthenticationRequired`), then a background isolate sends the
+answer with the stored owner token (`only_if_pending`; 409 → "Already answered").
 
 ## Signing
 
