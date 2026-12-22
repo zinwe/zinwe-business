@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased · 2026-12-22 · shared packages core-v0.2.0
+
+- L75(2) / L78(5): the shared packages are pinned to `core-v0.2.0` (all six refs) and `pubspec.lock` is resolved
+  against that tag. `pubspec_overrides.yaml` is no longer committed: it is gitignored and stays a local dev file
+  (README "Shared packages").
+
 ## 0.1.0+1 · 2026-12-05 (A0.3 scaffold) · shared packages core-v0.1.0
 
 - Flutter app `io.zinwe.business` with flavours dev (`io.zinwe.business.dev`, "Zinwe Business Dev") and prod

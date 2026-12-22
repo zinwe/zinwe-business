@@ -56,3 +56,7 @@ google-services.json
 local.properties
 .gradle/
 .kotlin/
+
+# Local only: points the shared packages at ../zinwe-member instead of the
+# pinned core-vX.Y.Z tag (README "Shared packages"). Never committed.
+pubspec_overrides.yaml

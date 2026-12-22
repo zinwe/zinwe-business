@@ -797,23 +797,29 @@ packages:
   zinwe_api:
     dependency: "direct main"
     description:
-      path: "../zinwe-member/packages/zinwe_api"
-      relative: true
-    source: path
+      path: "packages/zinwe_api"
+      ref: "core-v0.2.0"
+      resolved-ref: "6243d2300d3ab58605d9d7f792672397bc7f0f3c"
+      url: "https://github.com/zinwe/zinwe-member.git"
+    source: git
     version: "0.1.0"
   zinwe_core:
     dependency: "direct main"
     description:
-      path: "../zinwe-member/packages/zinwe_core"
-      relative: true
-    source: path
+      path: "packages/zinwe_core"
+      ref: "core-v0.2.0"
+      resolved-ref: "6243d2300d3ab58605d9d7f792672397bc7f0f3c"
+      url: "https://github.com/zinwe/zinwe-member.git"
+    source: git
     version: "0.1.0"
   zinwe_ui:
     dependency: "direct main"
     description:
-      path: "../zinwe-member/packages/zinwe_ui"
-      relative: true
-    source: path
+      path: "packages/zinwe_ui"
+      ref: "core-v0.2.0"
+      resolved-ref: "6243d2300d3ab58605d9d7f792672397bc7f0f3c"
+      url: "https://github.com/zinwe/zinwe-member.git"
+    source: git
     version: "0.1.0"
 sdks:
   dart: ">=3.14.0 <4.0.0"

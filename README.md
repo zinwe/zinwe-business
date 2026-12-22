@@ -8,8 +8,8 @@ Shared code (API client, session, router, design) is **not** in this repo. It li
 
 ```
 zinwe-business/
-├─ pubspec.yaml                zinwe_api / zinwe_core / zinwe_ui pinned to core-v0.1.0
-├─ pubspec_overrides.yaml      LOCAL ONLY: use ../zinwe-member/packages/* instead of the tag
+├─ pubspec.yaml                zinwe_api / zinwe_core / zinwe_ui pinned to core-v0.2.0
+├─ pubspec_overrides.yaml      LOCAL ONLY, gitignored: use ../zinwe-member/packages/* instead of the tag
 ├─ lib/main.dart, lib/src/     app.dart, router.dart, screens/
 ├─ assets/brand/               zinwe-business-mark.jpg (launcher icon + sign-in mark)
 ├─ android/                    Kotlin DSL Gradle, flavours dev/prod
@@ -53,12 +53,26 @@ zinwe_core:
   git:
     url: https://github.com/zinwe/zinwe-member.git
     path: packages/zinwe_core
-    ref: core-v0.1.0
+    ref: core-v0.2.0
 ```
 
-`pubspec_overrides.yaml` is **committed on purpose** and overrides those three packages with the sibling checkout
-`../zinwe-member/packages/*`, so a change to shared code can be tried here before it is tagged. While it exists, the
-`ref:` in `pubspec.yaml` is not what you build against.
+A clean checkout builds exactly that tag, and the committed `pubspec.lock` is resolved against it (L75(2), L78(5)).
+
+For work on shared code before it is tagged, create `pubspec_overrides.yaml` here (it is **gitignored**, never
+committed) to use the sibling checkout:
+
+```yaml
+dependency_overrides:
+  zinwe_api:
+    path: ../zinwe-member/packages/zinwe_api
+  zinwe_core:
+    path: ../zinwe-member/packages/zinwe_core
+  zinwe_ui:
+    path: ../zinwe-member/packages/zinwe_ui
+```
+
+While it exists, the `ref:` in `pubspec.yaml` is not what you build against, and `flutter pub get` rewrites
+`pubspec.lock` with path entries: do not commit that lock (`git checkout pubspec.lock` after local work).
 
 The same three packages are pinned again under `dependency_overrides` at the same tag. This is needed: `zinwe_core`
 depends on `zinwe_api` by a path inside zinwe-member, which pub resolves as "git at <commit>" and would otherwise
@@ -70,7 +84,7 @@ To move to a new shared version: release `core-vX.Y.Z` in zinwe-member (see its 
 
 ### Release builds
 
-CI and release builds must build exactly the pinned tag, so they remove the override first:
+CI and release builds must build exactly the pinned tag, so they make sure no local override is there:
 
 ```powershell
 Remove-Item pubspec_overrides.yaml
