@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased · 2026-12-23 · shared packages core-v0.3.0
+
+- L84(1): the six shared-package refs (dependencies + dependency_overrides) move to `core-v0.3.0` (zinwe-member
+  f045784, which holds MB6 push, MB9a chat and MB10a tasks). `pubspec.lock` is resolved against the tag and
+  committed; the local `pubspec_overrides.yaml` was moved aside to `pubspec_overrides.yaml.off` (gitignored, rename
+  it back for local core work). `tools\check.ps1 -Pinned` is green: the MB6 push code no longer needs the override.
+
 ## Unreleased · 2026-12-22 · shared packages core-v0.2.0
 
 - L75(2) / L78(5): the shared packages are pinned to `core-v0.2.0` (all six refs) and `pubspec.lock` is resolved

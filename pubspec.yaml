@@ -21,17 +21,17 @@ dependencies:
     git:
       url: https://github.com/zinwe/zinwe-member.git
       path: packages/zinwe_api
-      ref: core-v0.2.0
+      ref: core-v0.3.0
   zinwe_core:
     git:
       url: https://github.com/zinwe/zinwe-member.git
       path: packages/zinwe_core
-      ref: core-v0.2.0
+      ref: core-v0.3.0
   zinwe_ui:
     git:
       url: https://github.com/zinwe/zinwe-member.git
       path: packages/zinwe_ui
-      ref: core-v0.2.0
+      ref: core-v0.3.0
 
 # The same tag again, as overrides. zinwe_core depends on zinwe_api by a path
 # inside zinwe-member; pub resolves that as "git at <commit>", which clashes
@@ -44,17 +44,17 @@ dependency_overrides:
     git:
       url: https://github.com/zinwe/zinwe-member.git
       path: packages/zinwe_api
-      ref: core-v0.2.0
+      ref: core-v0.3.0
   zinwe_core:
     git:
       url: https://github.com/zinwe/zinwe-member.git
       path: packages/zinwe_core
-      ref: core-v0.2.0
+      ref: core-v0.3.0
   zinwe_ui:
     git:
       url: https://github.com/zinwe/zinwe-member.git
       path: packages/zinwe_ui
-      ref: core-v0.2.0
+      ref: core-v0.3.0
 
 # Encrypted offline store (zinwe_core, specs/v20.md §6.1). package:sqlite3
 # ships its native library through a build hook, and user defines are read

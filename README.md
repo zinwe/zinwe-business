@@ -8,7 +8,7 @@ Shared code (API client, session, router, design) is **not** in this repo. It li
 
 ```
 zinwe-business/
-├─ pubspec.yaml                zinwe_api / zinwe_core / zinwe_ui pinned to core-v0.2.0
+├─ pubspec.yaml                zinwe_api / zinwe_core / zinwe_ui pinned to core-v0.3.0
 ├─ pubspec_overrides.yaml      LOCAL ONLY, gitignored: use ../zinwe-member/packages/* instead of the tag
 ├─ lib/main.dart, lib/src/     app.dart, router.dart, routes.dart (push targets), screens/
 ├─ assets/brand/               zinwe-business-mark.jpg (launcher icon + sign-in mark)
@@ -53,7 +53,7 @@ zinwe_core:
   git:
     url: https://github.com/zinwe/zinwe-member.git
     path: packages/zinwe_core
-    ref: core-v0.2.0
+    ref: core-v0.3.0
 ```
 
 A clean checkout builds exactly that tag, and the committed `pubspec.lock` is resolved against it (L75(2), L78(5)).

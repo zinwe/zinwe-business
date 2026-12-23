@@ -60,3 +60,6 @@ local.properties
 # Local only: points the shared packages at ../zinwe-member instead of the
 # pinned core-vX.Y.Z tag (README "Shared packages"). Never committed.
 pubspec_overrides.yaml
+# The same override moved aside while the app builds on the pinned tag
+# (L84(1)); rename it back to pubspec_overrides.yaml for local core work.
+pubspec_overrides.yaml.off
