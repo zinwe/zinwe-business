@@ -10,7 +10,9 @@ Shared code (API client, session, router, design) is **not** in this repo. It li
 zinwe-business/
 ├─ pubspec.yaml                zinwe_api / zinwe_core / zinwe_ui pinned to core-v0.3.0
 ├─ pubspec_overrides.yaml      LOCAL ONLY, gitignored: use ../zinwe-member/packages/* instead of the tag
-├─ lib/main.dart, lib/src/     app.dart, router.dart, routes.dart (push targets), screens/
+├─ lib/main.dart, lib/src/     app.dart (gates: app lock, Terms), router.dart (5-tab shell), routes.dart
+│                              owner/ (sign-in, account, sign-out, push settings, live subject), lock/,
+│                              platform/ (fingerprint, links, web-view wipe), shell/, screens/, ui/parts.dart
 ├─ assets/brand/               zinwe-business-mark.jpg (launcher icon + sign-in mark)
 ├─ android/                    Kotlin DSL Gradle, flavours dev/prod
 └─ tools/                      check.ps1, copy-firebase.ps1
@@ -127,5 +129,22 @@ cloud backup and device-to-device transfer (Android 12+); the owner signs in aga
 
 ## Status
 
-A0 scaffold (milestone A0.3): placeholder sign-in and home only. Business screens (Team today, approvals, alerts,
-members, admin chat) come in A3 from the owner-approved boards.
+A3 part 1 (MB3, MB23, MB30, L84(2)):
+
+- **Sign in** (SignIn board): email + password over `/api/auth/login/`, or a one-time code over
+  `/api/auth/login/otp/request/` + `/verify/`. "Forgot password?" opens the website's `/forgot-password`.
+- **Terms re-accept**: when `me.terms.needs_acceptance`, a full-screen step over the app ("Accept and continue" =
+  `POST /api/auth/terms/accept/`, or Sign out), as the web dashboard's `UpdatedTermsDialog`.
+- **App lock**: Settings "Unlock with fingerprint" (local_auth, BiometricPrompt; `MainActivity` is a
+  `FlutterFragmentActivity` for it). On a cold start, and after 30 s in the background, the app is covered until
+  the phone's fingerprint or screen lock passes. The setting is forgotten on sign-out.
+- **Shell**: Home · Team · Chat · Tasks · More; the bell opens Requests, the orange + opens Assign a task (New chat
+  on the Chat tab). Tab content, Requests, Assign a task and New chat are placeholders for MB24–MB28.
+- **Settings**: notification switches (`/api/push/settings/`, "Requests are urgent" = `quiet.ring` of V10), quiet
+  hours, message text, the fingerprint lock, web links, Sign out (`DELETE /api/push/device/`, token forgotten, web
+  view cleared; never `/api/auth/logout/`) and Sign out everywhere (`POST /api/auth/logout/`, then the same).
+- **Push subject** (L84(2)): the live channel's `ready` frame names the owner (`o<id>`); it is kept for push, so a
+  data-only push for anyone else is drawn hidden. Until a ready frame has come, the token-only check stays.
+
+More's web rows, Day board and Notes (MB29), Team today (MB24), Requests (MB25), chat (MB26), tasks (MB27) and a
+member's day (MB28) come next.

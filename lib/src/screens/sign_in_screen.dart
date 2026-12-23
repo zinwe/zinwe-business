@@ -1,98 +1,447 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zinwe_core/zinwe_core.dart';
 import 'package:zinwe_ui/zinwe_ui.dart';
 
-/// A0 placeholder for the signed-out screen. The real owner sign-in (the
-/// dashboard's email login) is built in A1 from the OK'd SignIn board.
-class SignInScreen extends ConsumerStatefulWidget {
+import '../owner/owner_sign_in.dart';
+import '../platform/outside.dart';
+import '../ui/parts.dart';
+
+/// MB3 owner sign-in, from the OK'd SignIn board (states default, error,
+/// code; Gate P, L58): email + password as on the web, or a one-time code.
+class SignInScreen extends ConsumerWidget {
   const SignInScreen({super.key});
 
   @override
-  ConsumerState<SignInScreen> createState() => _SignInScreenState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final flow = ref.watch(ownerSignInProvider);
+    final env = ref.watch(appEnvironmentProvider);
+    final session = ref.watch(sessionControllerProvider).value;
+    // Why the server ended the last session (a password change, "Sign out
+    // everywhere" on another device), as the member app does.
+    final ended = session is SessionSignedOut ? session.message : null;
+    return PopScope(
+      canPop: flow.mode == OwnerSignInMode.password,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) ref.read(ownerSignInProvider.notifier).usePassword();
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(24, 56, 24, 24),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: constraints.maxHeight - 80,
+                ),
+                child: IntrinsicHeight(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const BusinessMark(size: 56),
+                      const SizedBox(height: 16),
+                      Semantics(
+                        header: true,
+                        child: const Text(
+                          'Sign in to Zinwe Business',
+                          style: ZinweType.phoneTitle,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Use your Zinwe dashboard account. The same email and '
+                        'password as on the web.',
+                        style: ZinweType.body.copyWith(fontSize: 15),
+                      ),
+                      const SizedBox(height: 24),
+                      if (ended != null && flow.banner == null) ...[
+                        _Notice(message: ended, error: false),
+                        const SizedBox(height: 16),
+                      ],
+                      if (flow.mode == OwnerSignInMode.password)
+                        const _PasswordForm()
+                      else
+                        const _CodeForm(),
+                      const Spacer(),
+                      const SizedBox(height: 24),
+                      const _MemberCard(),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'You stay signed in on this phone until you sign out.',
+                        textAlign: TextAlign.center,
+                        style: ZinweType.small,
+                      ),
+                      if (env.isDev) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          '${env.displayName} · ${env.apiBaseUrl.host}',
+                          textAlign: TextAlign.center,
+                          style: ZinweType.small,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-class _SignInScreenState extends ConsumerState<SignInScreen> {
-  static final RegExp _email = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+class _PasswordForm extends ConsumerStatefulWidget {
+  const _PasswordForm();
 
-  final TextEditingController _controller = TextEditingController();
-  String? _error;
-  bool _submitted = false;
+  @override
+  ConsumerState<_PasswordForm> createState() => _PasswordFormState();
+}
+
+class _PasswordFormState extends ConsumerState<_PasswordForm> {
+  late final TextEditingController _email = TextEditingController(
+    text: ref.read(ownerSignInProvider).email,
+  );
+  final TextEditingController _password = TextEditingController();
+  bool _show = false;
 
   @override
   void dispose() {
-    _controller.dispose();
+    _email.dispose();
+    _password.dispose();
     super.dispose();
   }
 
-  void _submit() {
-    final email = _controller.text.trim();
-    setState(() {
-      _error = _email.hasMatch(email)
-          ? null
-          : 'Enter your work email, like name@company.com';
-      _submitted = _error == null;
-    });
+  void _signIn() {
+    FocusScope.of(context).unfocus();
+    unawaited(
+      ref
+          .read(ownerSignInProvider.notifier)
+          .signInWithPassword(_email.text, _password.text),
+    );
+  }
+
+  void _sendCode() =>
+      unawaited(ref.read(ownerSignInProvider.notifier).sendCode(_email.text));
+
+  void _forgot() {
+    final env = ref.read(appEnvironmentProvider);
+    // The web page resets the password; the app has no reset screen.
+    unawaited(
+      ref.read(linkOpenerProvider).open(env.webPage('/forgot-password')),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final environment = ref.watch(appEnvironmentProvider);
-    return Scaffold(
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(ZinweSpacing.screen),
-          children: [
-            const SizedBox(height: ZinweSpacing.x10),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Image.asset(
-                'assets/brand/zinwe-business-mark.jpg',
-                width: 44,
-                height: 44,
-                semanticLabel: environment.displayName,
-              ),
-            ),
-            const SizedBox(height: ZinweSpacing.x6),
-            const Text(
-              'Sign in with your work email',
-              style: ZinweType.phoneTitle,
-            ),
-            const SizedBox(height: ZinweSpacing.x2),
-            const Text(
-              'Use the email you sign in to the Zinwe dashboard with.',
-              style: ZinweType.body,
-            ),
-            const SizedBox(height: ZinweSpacing.x6),
-            ZinweTextField(
-              label: 'Work email',
-              hint: 'name@company.com',
-              controller: _controller,
-              errorText: _error,
-              keyboardType: TextInputType.emailAddress,
+    final flow = ref.watch(ownerSignInProvider);
+    final banner = flow.banner;
+    final passwordError = flow.passwordError;
+    return AutofillGroup(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (banner != null) ...[
+            _Notice(message: banner, error: true),
+            const SizedBox(height: 16),
+          ],
+          ZinweTextField(
+            label: 'Work email',
+            hint: 'you@company.com',
+            controller: _email,
+            errorText: flow.emailError,
+            enabled: !flow.busy,
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.next,
+            autofillHints: const [AutofillHints.username, AutofillHints.email],
+          ),
+          const SizedBox(height: 16),
+          const ExcludeSemantics(
+            child: Text('Password', style: ZinweType.label),
+          ),
+          const SizedBox(height: 6),
+          Semantics(
+            label: 'Password',
+            child: TextField(
+              key: const ValueKey('password'),
+              controller: _password,
+              enabled: !flow.busy,
+              obscureText: !_show,
+              autocorrect: false,
+              enableSuggestions: false,
+              keyboardType: TextInputType.visiblePassword,
               textInputAction: TextInputAction.done,
-              autofillHints: const [AutofillHints.email],
-              onSubmitted: (_) => _submit(),
+              autofillHints: const [AutofillHints.password],
+              onSubmitted: (_) => _signIn(),
+              style: ZinweType.body.copyWith(color: ZinweColors.ink),
+              decoration: InputDecoration(
+                hintText: 'Your password',
+                // Empty = red border only; the banner says why.
+                errorText: passwordError,
+                errorStyle: passwordError == null || passwordError.isEmpty
+                    ? const TextStyle(fontSize: 0, height: 0)
+                    : null,
+                suffixIcon: IconButton(
+                  onPressed: () => setState(() => _show = !_show),
+                  tooltip: _show ? 'Hide password' : 'Show password',
+                  isSelected: _show,
+                  icon: Icon(
+                    _show
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                    color: ZinweColors.ink2,
+                  ),
+                ),
+              ),
             ),
-            const SizedBox(height: ZinweSpacing.x4),
-            ZinwePrimaryButton(label: 'Continue', onPressed: _submit),
-            if (_submitted) ...[
-              const SizedBox(height: ZinweSpacing.x3),
-              const Text(
-                'Sign-in arrives in the next build.',
-                style: ZinweType.small,
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: flow.busy ? null : _forgot,
+              child: const Text('Forgot password?'),
+            ),
+          ),
+          ZinwePrimaryButton(
+            label: 'Sign in',
+            loading: flow.busy,
+            onPressed: _signIn,
+          ),
+          const SizedBox(height: 16),
+          const _OrLine(),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 50,
+            child: OutlinedButton(
+              onPressed: flow.busy ? null : _sendCode,
+              child: const Text('Email me a one-time code'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CodeForm extends ConsumerStatefulWidget {
+  const _CodeForm();
+
+  @override
+  ConsumerState<_CodeForm> createState() => _CodeFormState();
+}
+
+class _CodeFormState extends ConsumerState<_CodeForm> {
+  final TextEditingController _code = TextEditingController();
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    // Redraws "Send again in 0:42".
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    _code.dispose();
+    super.dispose();
+  }
+
+  void _verify() =>
+      unawaited(ref.read(ownerSignInProvider.notifier).verify(_code.text));
+
+  @override
+  Widget build(BuildContext context) {
+    final flow = ref.watch(ownerSignInProvider);
+    final notifier = ref.read(ownerSignInProvider.notifier);
+    final now = ref.read(clockProvider)();
+    final resendAt = flow.resendAt;
+    final wait = resendAt == null ? Duration.zero : resendAt.difference(now);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: const Text('Enter the 6-digit code', style: ZinweType.heading),
+        ),
+        const SizedBox(height: 4),
+        Text.rich(
+          TextSpan(
+            style: ZinweType.body,
+            children: [
+              const TextSpan(text: 'We sent it to '),
+              TextSpan(
+                text: flow.email,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: ZinweColors.ink,
+                ),
               ),
+              const TextSpan(text: '. It works for 10 minutes.'),
             ],
-            if (environment.isDev) ...[
-              const SizedBox(height: ZinweSpacing.x8),
-              Text(
-                '${environment.displayName} · ${environment.apiBaseUrl.host}',
-                style: ZinweType.small,
+          ),
+        ),
+        const SizedBox(height: 16),
+        ZinweCodeField(
+          controller: _code,
+          label: 'One-time code',
+          enabled: !flow.busy,
+          errorText: flow.codeError,
+          onCompleted: (_) => _verify(),
+        ),
+        const SizedBox(height: 16),
+        ZinwePrimaryButton(
+          label: 'Sign in',
+          loading: flow.busy,
+          onPressed: _verify,
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            if (wait > Duration.zero)
+              Text('Send again in ${_mmss(wait)}', style: ZinweType.small)
+            else
+              TextButton(
+                onPressed: flow.busy
+                    ? null
+                    : () {
+                        _code.clear();
+                        unawaited(notifier.sendCode(flow.email));
+                      },
+                child: const Text('Send again'),
               ),
-            ],
+            const Spacer(),
+            TextButton(
+              onPressed: flow.busy ? null : notifier.usePassword,
+              child: const Text('Use my password'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  static String _mmss(Duration d) {
+    final s = d.inSeconds + (d.inMilliseconds % 1000 > 0 ? 1 : 0);
+    return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+  }
+}
+
+/// The red (error) or orange (signed out by the server) box.
+class _Notice extends StatelessWidget {
+  const _Notice({required this.message, required this.error});
+
+  final String message;
+  final bool error;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = error ? ZinweColors.danger : ZinweColors.warn;
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: error ? ZinweColors.dangerTint : ZinweColors.accentTint,
+          borderRadius: BorderRadius.circular(ZinweRadii.card),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: Icon(
+                error ? Icons.warning_amber_rounded : Icons.info_outline,
+                size: 18,
+                color: fg,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                message,
+                style: ZinweType.body.copyWith(
+                  color: fg,
+                  fontWeight: FontWeight.w500,
+                  height: 20 / 14,
+                ),
+              ),
+            ),
           ],
         ),
       ),
     );
   }
+}
+
+class _OrLine extends StatelessWidget {
+  const _OrLine();
+
+  @override
+  Widget build(BuildContext context) => const Row(
+    children: [
+      Expanded(child: Divider()),
+      Padding(
+        padding: EdgeInsets.symmetric(horizontal: 12),
+        child: Text('or', style: ZinweType.small),
+      ),
+      Expanded(child: Divider()),
+    ],
+  );
+}
+
+/// "Team member? This app is for owners and managers. Use the Zinwe app."
+class _MemberCard extends ConsumerWidget {
+  const _MemberCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Semantics(
+    button: true,
+    label:
+        'Team member? This app is for owners and managers. Use the Zinwe '
+        'app.',
+    excludeSemantics: true,
+    child: Material(
+      color: ZinweColors.surface2,
+      borderRadius: BorderRadius.circular(ZinweRadii.card),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(ZinweRadii.card),
+        onTap: () =>
+            unawaited(ref.read(linkOpenerProvider).open(memberAppStoreUrl)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              const MemberMark(),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Team member?',
+                      style: ZinweType.label.copyWith(fontSize: 14),
+                    ),
+                    Text(
+                      'This app is for owners and managers. Use the Zinwe app.',
+                      style: ZinweType.small.copyWith(
+                        fontSize: 13,
+                        color: ZinweColors.ink2,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }

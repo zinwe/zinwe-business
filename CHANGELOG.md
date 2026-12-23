@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased · 2026-12-23 · A3 part 1: sign-in, shell, settings
+
+- MB3: owner sign-in from the SignIn board: password (`/api/auth/login/`; 400 `non_field_errors` = the board's
+  "That email or password isn’t right" line with a red password field; 403 shows the server's line) and emailed
+  code (`/api/auth/login/otp/request/` + `/verify/`, "Send again in m:ss" from `resend_in`, "Use my password").
+  "Forgot password?" and "Team member?" open outside the app. Terms re-accept step when `me.terms.needs_acceptance`
+  (`POST /api/auth/terms/accept/`). App lock (local_auth 3.0.4; `MainActivity` → `FlutterFragmentActivity`):
+  locked on a cold start and after 30 s away, Unlock / Sign out on the lock screen.
+- V15: Sign out = `DELETE /api/push/device/` + token forgotten + web view storage and cookies cleared
+  (webview_flutter 4.14.1); a clear that fails is marked (`zinwe.zinwe_business.web_wipe`) and done at the next
+  start. Sign out everywhere = `POST /api/auth/logout/` first (offline: nothing changes, one line), then the same.
+  The web view is cleared whatever ends the session (a 401, a revoked live ticket).
+- MB23: the five-tab shell (StatefulShellRoute) with the boards' top bar (mark, title, bell → `/approvals`, orange
+  + → `/new-task`, on Chat → `/new-chat`) and bottom bar. Home shows the date and "Good morning, <name>"; other tab
+  content and the three pages are placeholders. A tapped approval push opens `/approvals`.
+- MB30: Settings from the board: profile card, notification switches with optimistic changes sent in order (a
+  refused or offline change moves back with one line), "Requests are urgent" as `quiet.ring` (V10; a server that
+  drops `ring` is detected and the switch goes back), quiet hours, message text, fingerprint lock (turned on only
+  after a passing check), web links (url_launcher 6.3.3), both sign-outs with confirm sheets, version line.
+- L84(2): the live channel now runs in Business (`LiveLifecycle`); the subject of its `ready` frame (`o<id>`) is
+  kept as the push subject, so data-only pushes for anyone else are drawn hidden; token-only until then.
+- Tests: 58 (sign-in, code step, Terms, app lock incl. relock, shell, settings, both sign-outs, push subject).
+
 ## Unreleased · 2026-12-23 · shared packages core-v0.3.0
 
 - L84(1): the six shared-package refs (dependencies + dependency_overrides) move to `core-v0.3.0` (zinwe-member

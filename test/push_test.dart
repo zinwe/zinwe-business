@@ -1,61 +1,17 @@
 // MB6 in Zinwe Business: push starts with the app, the owner's token goes
 // to the server with app "zinwe_business", a data-only approval is drawn
 // with Approve / Decline, and sign-out removes only this phone's push row
-// (L54, V15).
+// (L54, V15). L84(2): the owner's subject comes from the live ready frame.
 import 'dart:convert';
-import 'dart:typed_data';
 
-import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zinwe_api/zinwe_api.dart';
-import 'package:zinwe_business/src/app.dart';
+import 'package:material_ui/material_ui.dart' show FilledButton;
 import 'package:zinwe_business/src/routes.dart';
 import 'package:zinwe_core/testing.dart';
 import 'package:zinwe_core/zinwe_core.dart';
 
-/// Answers every request with [answer] and keeps it.
-final class _Server implements HttpClientAdapter {
-  final List<RequestOptions> requests = [];
-  (int, Object?) Function(RequestOptions o) answer = (_) => (404, null);
-
-  List<RequestOptions> sent(String method, String path) => [
-    for (final r in requests)
-      if (r.method == method && r.path == path) r,
-  ];
-
-  @override
-  Future<ResponseBody> fetch(
-    RequestOptions options,
-    Stream<Uint8List>? requestStream,
-    Future<void>? cancelFuture,
-  ) async {
-    requests.add(options);
-    final (status, json) = answer(options);
-    return ResponseBody.fromString(
-      json == null ? '' : jsonEncode(json),
-      status,
-      headers: {
-        Headers.contentTypeHeader: [Headers.jsonContentType],
-      },
-    );
-  }
-
-  @override
-  void close({bool force = false}) {}
-}
-
-Map<String, Object?> _bodyOf(RequestOptions o) =>
-    (o.data is String ? jsonDecode(o.data as String) : o.data)
-        as Map<String, Object?>;
-
-final _environment = AppEnvironment.resolve(
-  kind: AppKind.business,
-  flavorName: 'dev',
-  appVersion: '0.1.0',
-  buildNumber: '1',
-);
+import 'support.dart';
 
 PushData _approval({required String subject}) => PushData.parse({
   'kind': 'approval',
@@ -72,100 +28,45 @@ PushData _approval({required String subject}) => PushData.parse({
   }),
 })!;
 
-final class _Rig {
-  _Rig({PushData? initial, String? token = 'owner-token'})
-    : push = FakePushMessaging(initialPush: initial),
-      tokens = MemoryTokenStore(token);
-
-  final FakePushMessaging push;
-  final FakeNotifyBridge notify = FakeNotifyBridge();
-  final MemoryTokenStore tokens;
-  final _Server server = _Server()
-    ..answer = (o) => switch ((o.method, o.path)) {
-      ('PUT', '/api/push/device/') => (200, {'id': 5}),
-      ('DELETE', '/api/push/device/') => (204, null),
-      _ => (404, null),
-    };
-
-  Future<void> pump(WidgetTester tester) async {
-    final http = ZinweHttp(
-      baseUrl: _environment.apiBaseUrl,
-      identity: _environment.identity,
-      scheme: _environment.kind.authScheme,
-      readToken: tokens.read,
-      retryPolicy: RetryPolicy.none,
-      adapter: server,
-    );
-    addTearDown(http.close);
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          appEnvironmentProvider.overrideWithValue(_environment),
-          tokenStoreProvider.overrideWithValue(tokens),
-          zinweHttpProvider.overrideWithValue(http),
-          keyValueStoreProvider.overrideWithValue(MemoryKeyValueStore()),
-          pushMessagingProvider.overrideWithValue(push),
-          notifyBridgeProvider.overrideWithValue(notify),
-          notifyDispatcherHandleProvider.overrideWithValue(null),
-        ],
-        child: const ZinweBusinessApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
-  }
-}
+final String _subjectKey = PushAudience.subjectKey(AppKind.business);
 
 void main() {
-  test('every target opens Team today until A3 builds its screen', () {
+  test('requests open the Requests page; every other target opens Team '
+      'today until its screen is built', () {
+    expect(pushLocation(const ApprovalsTarget(7)), BizRoutes.approvals);
     for (final t in const <PushTarget>[
       HomeTarget(),
       ChatThreadTarget(4),
       AdminChatTarget(7),
       TaskTarget(9),
       TasksTodayTarget(),
-      ApprovalsTarget(7),
       MemberDayTarget(7),
       AlertsTarget(),
     ]) {
-      expect(pushLocation(t), ZinweRoutes.home, reason: '$t');
+      expect(pushLocation(t), BizRoutes.home, reason: '$t');
     }
   });
 
   testWidgets('signed in: the Business channels are made and the token goes '
       'to the server as zinwe_business', (tester) async {
-    final rig = _Rig();
+    final rig = Rig(token: 'owner-token');
     await rig.pump(tester);
-    expect(find.text("You're signed in"), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
     expect({
       for (final c in rig.notify.channels) c.id: c.name,
     }, containsPair('approval', 'Requests'));
-    final put = rig.server.sent('PUT', '/api/push/device/');
+    final put = rig.adapter.sent('PUT', '/api/push/device/');
     expect(put, hasLength(1));
-    final body = _bodyOf(put.single);
+    final body = bodyOf(put.single);
     expect((body['app'], body['fcm_token']), ('zinwe_business', 'fcm-1'));
     expect(put.single.headers['Authorization'], 'Token owner-token');
   });
 
   testWidgets('a data-only approval in front is drawn with Approve / Decline '
       'and a "New request" lock-screen line', (tester) async {
-    final rig = _Rig();
+    final rig = Rig(token: 'owner-token');
     await rig.pump(tester);
-    rig.push.arrive(
-      PushData.parse({
-        'kind': 'approval',
-        'id': 'approval-981',
-        'channel': 'approval',
-        'title': 'Karan asks for a break',
-        'body': '15 min',
-        'link': '/app/activity?member=7',
-        'subject': 'o12',
-        'approval': jsonEncode({
-          'type': 'break',
-          'id': 981,
-          'actions': ['approve', 'decline'],
-        }),
-      })!,
-    );
+    rig.push.arrive(_approval(subject: 'o12'));
     await tester.pumpAndSettle();
     final shown = rig.notify.shown.single;
     expect((shown.tag, shown.channel), ('approval-981', 'approval'));
@@ -177,7 +78,7 @@ void main() {
       'as "Sign in to see this", with no names and no Approve / Decline', (
     tester,
   ) async {
-    final rig = _Rig();
+    final rig = Rig(token: 'owner-token');
     await rig.pump(tester);
     rig.push.arrive(_approval(subject: 'm34'));
     await tester.pumpAndSettle();
@@ -191,9 +92,9 @@ void main() {
 
   testWidgets('a1c #13: signed out on this phone, a data-only approval is '
       'drawn hidden too', (tester) async {
-    final rig = _Rig(token: null);
+    final rig = Rig();
     await rig.pump(tester);
-    expect(find.text('Sign in with your work email'), findsOneWidget);
+    expect(find.text('Sign in to Zinwe Business'), findsOneWidget);
     rig.push.arrive(_approval(subject: 'o12'));
     await tester.pumpAndSettle();
     final shown = rig.notify.shown.single;
@@ -201,27 +102,69 @@ void main() {
     expect(shown.body, 'Sign in to see this.');
   });
 
-  testWidgets('sign out: DELETE /api/push/device/ for this phone and the FCM '
-      'token goes; never /api/auth/logout/ (L54)', (tester) async {
-    final rig = _Rig();
-    await rig.pump(tester);
-    await tester.tap(find.text('Sign out'));
-    await tester.pumpAndSettle();
-    expect(find.text('Sign in with your work email'), findsOneWidget);
-    final del = rig.server.sent('DELETE', '/api/push/device/');
-    expect(del, hasLength(1));
-    expect(_bodyOf(del.single)['app'], 'zinwe_business');
-    expect(rig.server.sent('POST', '/api/auth/logout/'), isEmpty);
-    expect(rig.push.deletes, 1);
-    expect(await rig.tokens.read(), isNull);
+  group('L84(2) owner subject from the ready frame', () {
+    testWidgets('the live ready frame names o12: it is kept for push', (
+      tester,
+    ) async {
+      final rig = Rig(token: 'owner-token');
+      await rig.pump(tester);
+      expect(rig.server.ticketCalls, greaterThanOrEqualTo(1));
+      expect(await rig.store.read(_subjectKey), 'o12');
+    });
+
+    testWidgets('once o12 is known, an approval for another owner (o99) is '
+        'drawn hidden', (tester) async {
+      final rig = Rig(token: 'owner-token');
+      await rig.pump(tester);
+      rig.push.arrive(_approval(subject: 'o99'));
+      await tester.pumpAndSettle();
+      final shown = rig.notify.shown.single;
+      expect(shown.approval, isNull);
+      expect(shown.body, 'Sign in to see this.');
+    });
+
+    testWidgets('before any ready frame (live off) the token alone is the '
+        'check: an owner approval is drawn with its actions', (tester) async {
+      final rig = Rig(token: 'owner-token');
+      rig.server.enabled = false;
+      await rig.pump(tester);
+      expect(await rig.store.read(_subjectKey), isNull);
+      rig.push.arrive(_approval(subject: 'o99'));
+      await tester.pumpAndSettle();
+      expect(rig.notify.shown.single.approval?.workLogId, 981);
+    });
+
+    testWidgets('a member subject from the channel is never kept', (
+      tester,
+    ) async {
+      final rig = Rig(token: 'owner-token');
+      rig.server.subject = 'm34';
+      await rig.pump(tester);
+      expect(await rig.store.read(_subjectKey), isNull);
+    });
+
+    testWidgets('sign-out forgets the subject', (tester) async {
+      final rig = Rig(token: 'owner-token');
+      await rig.pump(tester);
+      expect(await rig.store.read(_subjectKey), 'o12');
+      await tapText(tester, 'More');
+      await tapText(tester, 'Settings');
+      await tapText(tester, 'Sign out');
+      await tester.tap(find.widgetWithText(FilledButton, 'Sign out'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sign in to Zinwe Business'), findsOneWidget);
+      expect(await rig.store.read(_subjectKey), isNull);
+    });
   });
 
-  testWidgets('a tapped push opens Team today', (tester) async {
-    final rig = _Rig(
-      initial: const PushData(kind: 'task', link: '/app/tasks?task=9'),
-    );
+  testWidgets('a tapped request opens the Requests page', (tester) async {
+    final rig = Rig(token: 'owner-token')
+      ..push = FakePushMessaging(
+        initialPush: const PushData(kind: 'approval', link: '/app/activity'),
+      );
     await rig.pump(tester);
-    expect(find.text("You're signed in"), findsOneWidget);
+    expect(find.text('Requests'), findsWidgets);
+    expect(find.byTooltip('Back'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
   });
