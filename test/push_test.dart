@@ -57,10 +57,25 @@ final _environment = AppEnvironment.resolve(
   buildNumber: '1',
 );
 
+PushData _approval({required String subject}) => PushData.parse({
+  'kind': 'approval',
+  'id': 'approval-981',
+  'channel': 'approval',
+  'title': 'Karan asks for a break',
+  'body': '15 min',
+  'link': '/app/activity?member=7',
+  'subject': subject,
+  'approval': jsonEncode({
+    'type': 'break',
+    'id': 981,
+    'actions': ['approve', 'decline'],
+  }),
+})!;
+
 final class _Rig {
-  _Rig({PushData? initial})
+  _Rig({PushData? initial, String? token = 'owner-token'})
     : push = FakePushMessaging(initialPush: initial),
-      tokens = MemoryTokenStore('owner-token');
+      tokens = MemoryTokenStore(token);
 
   final FakePushMessaging push;
   final FakeNotifyBridge notify = FakeNotifyBridge();
@@ -143,6 +158,7 @@ void main() {
         'title': 'Karan asks for a break',
         'body': '15 min',
         'link': '/app/activity?member=7',
+        'subject': 'o12',
         'approval': jsonEncode({
           'type': 'break',
           'id': 981,
@@ -155,6 +171,34 @@ void main() {
     expect((shown.tag, shown.channel), ('approval-981', 'approval'));
     expect(shown.approval?.workLogId, 981);
     expect(shown.publicTitle, 'New request');
+  });
+
+  testWidgets('a1c #13: a data-only approval for another account is drawn '
+      'as "Sign in to see this", with no names and no Approve / Decline', (
+    tester,
+  ) async {
+    final rig = _Rig();
+    await rig.pump(tester);
+    rig.push.arrive(_approval(subject: 'm34'));
+    await tester.pumpAndSettle();
+    final shown = rig.notify.shown.single;
+    expect(shown.tag, 'approval-981');
+    expect(shown.approval, isNull);
+    expect(shown.link, isNull);
+    expect(shown.body, 'Sign in to see this.');
+    expect('${shown.title} ${shown.body}', isNot(contains('Karan')));
+  });
+
+  testWidgets('a1c #13: signed out on this phone, a data-only approval is '
+      'drawn hidden too', (tester) async {
+    final rig = _Rig(token: null);
+    await rig.pump(tester);
+    expect(find.text('Sign in with your work email'), findsOneWidget);
+    rig.push.arrive(_approval(subject: 'o12'));
+    await tester.pumpAndSettle();
+    final shown = rig.notify.shown.single;
+    expect(shown.approval, isNull);
+    expect(shown.body, 'Sign in to see this.');
   });
 
   testWidgets('sign out: DELETE /api/push/device/ for this phone and the FCM '

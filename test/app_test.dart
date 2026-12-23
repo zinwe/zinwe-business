@@ -25,6 +25,7 @@ Future<void> _pumpApp(
         appEnvironmentProvider.overrideWithValue(_environment),
         tokenStoreProvider.overrideWithValue(tokens),
         serverSignOutProvider.overrideWithValue(serverSignOut ?? () async {}),
+        keyValueStoreProvider.overrideWithValue(MemoryKeyValueStore()),
         pushMessagingProvider.overrideWithValue(push),
         notifyBridgeProvider.overrideWithValue(notify ?? FakeNotifyBridge()),
         notifyDispatcherHandleProvider.overrideWithValue(null),

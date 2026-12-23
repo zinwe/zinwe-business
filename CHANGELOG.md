@@ -13,6 +13,12 @@
   /api/push/device/` for this phone only and deletes the FCM token; never `/api/auth/logout/` (L54, V15).
   **Needs `core-v0.3.0`** (MB6 is after `core-v0.2.0`): until the lead tags it and bumps the six refs, this code
   builds only with the local `pubspec_overrides.yaml`.
+- Review a1c (2026-12-23): `tools\check.ps1 -Pinned` (also run by `-Release`) clones the committed HEAD into a temp
+  folder without the override and runs pub get + analyze on the pinned tag, and fails if pub get changes the
+  committed lock. It is red until `core-v0.3.0` is tagged and the six refs + lock are bumped (#1, #11). Push tests:
+  approvals carry `subject` (core §5.5); a data-only approval for another account, or on a signed-out phone, is
+  drawn as "Sign in to see this" with no names or actions (#13). `test/app_test.dart` uses an in-memory key store
+  (sign-out now writes a push clean-up marker, #14).
 
 ## 0.1.0+1 · 2026-12-05 (A0.3 scaffold) · shared packages core-v0.1.0
 

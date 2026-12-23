@@ -7,15 +7,22 @@
   .\tools\check.ps1 -Build   # ...then debug APKs for dev and prod, one at a time
   .\tools\check.ps1 -Fix     # apply formatting instead of failing on it
   .\tools\check.ps1 -Release # ...plus a prod release APK and its permissions (aapt2)
+  .\tools\check.ps1 -Pinned  # ...plus a clean clone of HEAD analyzed on the pinned tag
 
 .NOTES
   Uses pubspec_overrides.yaml (sibling ../zinwe-member) when it exists.
   Shared packages are checked in zinwe-member (tools\check.ps1 there).
+  -Pinned (also run by -Release) clones the COMMITTED HEAD into a temp folder,
+  where the untracked override does not exist, and runs pub get + analyze
+  there: the committed pubspec.yaml / pubspec.lock must build on their own
+  core-vX.Y.Z tag (L75(2), L78(5), review a1c #1 #11). Needs network access
+  to github.com/zinwe/zinwe-member.
 #>
 param(
   [switch]$Build,
   [switch]$Fix,
-  [switch]$Release
+  [switch]$Release,
+  [switch]$Pinned
 )
 
 $ErrorActionPreference = 'Stop'
@@ -71,6 +78,37 @@ function Test-ReleasePermissions([string]$AppDir) {
   }
 }
 
+# A clean clone of HEAD: no pubspec_overrides.yaml, so the shared packages
+# resolve from the core-vX.Y.Z tag the committed pubspec pins. Analyze must
+# pass there and pub get must not change the committed lock.
+function Test-PinnedClone([string]$Root) {
+  Write-Host "==> clean clone of HEAD on the pinned tag (pub get + analyze)" -ForegroundColor Cyan
+  $ErrorActionPreference = 'Continue'
+  $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("zinwe-business-pinned-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+  git clone --quiet --no-hardlinks $Root $tmp
+  if ($LASTEXITCODE -ne 0) { $failed.Add('pinned clone'); return }
+  Push-Location $tmp
+  try {
+    if (Test-Path 'pubspec_overrides.yaml') {
+      Write-Host '    pubspec_overrides.yaml is committed: it must stay untracked' -ForegroundColor Red
+      $failed.Add('pinned: override committed')
+      return
+    }
+    flutter pub get
+    if ($LASTEXITCODE -ne 0) { $failed.Add('pinned pub get'); return }
+    git diff --quiet -- pubspec.lock
+    if ($LASTEXITCODE -ne 0) {
+      Write-Host '    pub get changed the committed pubspec.lock: bump the lock with the tag' -ForegroundColor Red
+      $failed.Add('pinned lock')
+    }
+    flutter analyze --fatal-infos
+    if ($LASTEXITCODE -ne 0) { $failed.Add('pinned analyze') }
+  } finally {
+    Pop-Location
+    Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+  }
+}
+
 Push-Location $root
 try {
   Invoke-Step 'pub get' { flutter pub get }
@@ -89,6 +127,10 @@ try {
   }
 } finally {
   Pop-Location
+}
+
+if ($Pinned -or $Release) {
+  Test-PinnedClone $root
 }
 
 if ($Release) {

@@ -92,7 +92,9 @@ flutter pub get            # now resolves zinwe_* from git at the pinned core-vX
 flutter build appbundle --release --flavor prod
 ```
 
-Never release with the override in place, and never copy shared code into this repo.
+Never release with the override in place, and never copy shared code into this repo. `tools\check.ps1 -Pinned`
+(also part of `-Release`) does this check for you on a clean clone of the committed HEAD: pub get on the pinned tag
+must leave `pubspec.lock` unchanged and `flutter analyze --fatal-infos` must pass there.
 
 ## Firebase
 
