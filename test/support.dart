@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -6,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zinwe_api/zinwe_api.dart';
 import 'package:zinwe_business/src/app.dart';
+import 'package:zinwe_business/src/lock/app_lock.dart';
 import 'package:zinwe_business/src/platform/device_auth.dart';
 import 'package:zinwe_business/src/platform/outside.dart';
 import 'package:zinwe_business/src/platform/web_data.dart';
@@ -28,6 +30,13 @@ final class ScriptAdapter implements HttpClientAdapter {
   /// Answers for unscripted calls, by `METHOD /path` (kept, not used up).
   final Map<String, (int, Object?)> always = {};
 
+  /// The next `METHOD /path` call waits for this before it is answered.
+  final Map<String, Completer<void>> holds = {};
+
+  /// Holds the next `METHOD /path` call until the returned completer.
+  Completer<void> hold(String method, String path) =>
+      holds['$method $path'] = Completer<void>();
+
   void on(String method, String path, int status, [Object? json]) =>
       _answers.putIfAbsent('$method $path', () => []).add((status, json));
 
@@ -42,6 +51,8 @@ final class ScriptAdapter implements HttpClientAdapter {
   ) async {
     requests.add(options);
     final key = '${options.method} ${options.path}';
+    final held = holds.remove(key);
+    if (held != null) await held.future;
     final queue = _answers[key];
     final (status, json) = queue != null && queue.isNotEmpty
         ? queue.removeAt(0)
@@ -106,11 +117,38 @@ final class FakeWiper implements WebDataWiper {
   int wipes = 0;
   bool fail = false;
 
+  /// The wipe never finishes (the app is killed during it).
+  bool hang = false;
+
   @override
   Future<void> wipe() async {
     wipes++;
+    if (hang) await Completer<void>().future;
     if (fail) throw StateError('no web view');
   }
+}
+
+/// A key store whose reads of some keys throw or never answer (a blocked or
+/// stuck Keystore); everything else goes to [inner].
+final class FlakyStore implements KeyValueStore {
+  FlakyStore(this.inner);
+
+  final KeyValueStore inner;
+  final Set<String> throwOn = {};
+  final Set<String> hangOn = {};
+
+  @override
+  Future<String?> read(String key) async {
+    if (throwOn.contains(key)) throw StateError('keystore blocked');
+    if (hangOn.contains(key)) await Completer<void>().future;
+    return inner.read(key);
+  }
+
+  @override
+  Future<void> write(String key, String value) => inner.write(key, value);
+
+  @override
+  Future<void> delete(String key) => inner.delete(key);
 }
 
 /// The owner as `/api/auth/login/`, `/api/auth/me/` and the terms route
@@ -172,6 +210,12 @@ final class Rig {
   MemoryKeyValueStore? kv;
   DateTime now = DateTime(2026, 12, 23, 9, 30);
 
+  /// The monotonic clock (time since the app started), moved by tests.
+  Duration uptime = Duration.zero;
+
+  /// Set to make some reads fail; wraps [store].
+  FlakyStore? flaky;
+
   MemoryKeyValueStore get store => kv ??= MemoryKeyValueStore();
 
   Future<void> pump(WidgetTester tester, {bool settle = true}) async {
@@ -191,7 +235,7 @@ final class Rig {
           appEnvironmentProvider.overrideWithValue(env),
           tokenStoreProvider.overrideWithValue(tokens),
           zinweHttpProvider.overrideWithValue(http),
-          keyValueStoreProvider.overrideWithValue(store),
+          keyValueStoreProvider.overrideWithValue(flaky ?? store),
           storeKeeperProvider.overrideWithValue(memoryStoreKeeper(store)),
           networkChangesProvider.overrideWithValue(const Stream.empty()),
           deviceDetailsReaderProvider.overrideWithValue(
@@ -199,6 +243,7 @@ final class Rig {
           ),
           liveDepsProvider.overrideWithValue(server.deps()),
           clockProvider.overrideWithValue(() => now),
+          monotonicClockProvider.overrideWithValue(() => uptime),
           linkOpenerProvider.overrideWithValue(opener),
           deviceAuthProvider.overrideWithValue(auth),
           webDataWiperProvider.overrideWithValue(wiper),

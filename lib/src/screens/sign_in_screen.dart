@@ -6,6 +6,7 @@ import 'package:zinwe_core/zinwe_core.dart';
 import 'package:zinwe_ui/zinwe_ui.dart';
 
 import '../owner/owner_sign_in.dart';
+import '../owner/owner_sign_out.dart';
 import '../platform/outside.dart';
 import '../ui/parts.dart';
 
@@ -20,8 +21,10 @@ class SignInScreen extends ConsumerWidget {
     final env = ref.watch(appEnvironmentProvider);
     final session = ref.watch(sessionControllerProvider).value;
     // Why the server ended the last session (a password change, "Sign out
-    // everywhere" on another device), as the member app does.
-    final ended = session is SessionSignedOut ? session.message : null;
+    // everywhere" on another device), as the member app does. Not after
+    // this phone's own "Sign out everywhere" (review wave 16 #14).
+    final own = ref.watch(ownSignOutProvider);
+    final ended = session is SessionSignedOut && !own ? session.message : null;
     return PopScope(
       canPop: flow.mode == OwnerSignInMode.password,
       onPopInvokedWithResult: (didPop, _) {

@@ -32,8 +32,11 @@ class _LockScreenState extends ConsumerState<LockScreen> {
 
   Future<void> _signOut() async {
     setState(() => _signingOut = true);
-    await ref.read(ownerSignOutProvider).here();
-    if (mounted) setState(() => _signingOut = false);
+    try {
+      await ref.read(ownerSignOutProvider).here();
+    } finally {
+      if (mounted) setState(() => _signingOut = false);
+    }
   }
 
   @override

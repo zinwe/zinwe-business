@@ -49,6 +49,26 @@ function Test-MainManifest([string]$Path) {
   }
 }
 
+# local_auth's BiometricPrompt (the app lock) needs Theme.AppCompat parents on
+# LaunchTheme and NormalTheme, day and night, or it can crash on Android 8.1
+# and below (minSdk 24; review wave 16 #1 #10).
+function Test-AppCompatThemes([string]$ResDir) {
+  Write-Host "==> themes (Theme.AppCompat parents for the app lock)" -ForegroundColor Cyan
+  foreach ($folder in @('values', 'values-night')) {
+    $path = Join-Path $ResDir "$folder\styles.xml"
+    if (-not (Test-Path $path)) { Write-Host "    $folder\styles.xml missing" -ForegroundColor Red; $failed.Add('themes'); continue }
+    [xml]$xml = Get-Content -Raw -Path $path
+    foreach ($name in @('LaunchTheme', 'NormalTheme')) {
+      $style = $xml.resources.style | Where-Object { $_.name -eq $name }
+      $parent = if ($null -eq $style) { '' } else { [string]$style.parent }
+      if ($parent -notmatch '^(@style/)?Theme\.AppCompat(\.|$)') {
+        Write-Host "    $folder/$name parent '$parent' is not Theme.AppCompat*" -ForegroundColor Red
+        $failed.Add('themes')
+      }
+    }
+  }
+}
+
 # A prod release APK (debug-signed when key.properties is missing, local
 # only) and the permissions aapt2 reads from it.
 function Test-ReleasePermissions([string]$AppDir) {
@@ -113,6 +133,7 @@ Push-Location $root
 try {
   Invoke-Step 'pub get' { flutter pub get }
   Test-MainManifest (Join-Path $root 'android\app\src\main\AndroidManifest.xml')
+  Test-AppCompatThemes (Join-Path $root 'android\app\src\main\res')
   if ($Fix) {
     Invoke-Step 'format (fix)' { dart format . }
   } else {

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:zinwe_api/zinwe_api.dart';
 import 'package:zinwe_core/zinwe_core.dart';
@@ -8,8 +8,9 @@ import 'package:zinwe_core/zinwe_core.dart';
 import '../platform/web_data.dart';
 
 /// Set while the in-app web view may still hold the owner's dashboard
-/// session: a sign-out whose wipe failed (or MB29's hand-off, which marks
-/// it). Checked on every start while signed out.
+/// session: written before every wipe and removed after it worked, so a
+/// wipe that failed or never finished is redone (MB29's hand-off must mark
+/// it too). Checked on every start while signed out.
 const String webWipeKey = 'zinwe.zinwe_business.web_wipe';
 
 /// Sign-out rules of specs/v20.md V15, on top of zinwe_core's session.
@@ -34,25 +35,79 @@ final class OwnerSignOut {
   /// Every phone and browser. Offline or a server error: nothing changes
   /// here and the error is thrown, so Settings can say so. A token that is
   /// already dead signs this phone out anyway.
+  ///
+  /// While `/api/auth/logout/` runs, the server may end this phone's
+  /// session another way first (a 401 on another call, the live ticket):
+  /// [ownSignOutProvider] marks the end as the owner's own, so the sign-in
+  /// screen shows no "signed out by the server" line (review wave 16 #14).
   Future<void> everywhere() async {
+    final own = _ref.read(ownSignOutProvider.notifier)..set(true);
     final live = _ref.read(liveRuntimeProvider.notifier)
       // The server closes this phone's live channel as it deletes the
-      // token; with the channel paused first, that close cannot end the
-      // session as "signed out by the server".
+      // token; with the channel paused first, that close does not start a
+      // new ticket meanwhile.
       ..paused();
     try {
       await _ref.read(ownerAuthApiProvider).logout();
     } on UnauthorizedError {
       // Already gone on the server.
     } on Object {
-      live.resumed();
+      if (_signedOut) {
+        // The server ended the session while the answer was lost: the
+        // token is dead, which is what the owner asked for.
+        _resumeIfInFront(live);
+        return;
+      }
+      own.set(false);
+      _resumeIfInFront(live);
       rethrow;
     }
     await here();
     // Signed out now, so this starts nothing; it only lifts the pause, so
     // the channel runs again after the next sign-in.
-    live.resumed();
+    _resumeIfInFront(live);
   }
+
+  bool get _signedOut =>
+      _ref.read(sessionControllerProvider).value is SessionSignedOut;
+
+  /// Lifts this sign-out's pause only while the app is in front: in the
+  /// background the app's own pause holds, and `LiveLifecycle` resumes the
+  /// channel when the owner comes back (review wave 16 #3).
+  void _resumeIfInFront(LiveRuntime live) {
+    if (_ref.read(appInFrontProvider)()) live.resumed();
+  }
+}
+
+/// Whether the app is in front now. Unknown (before the first lifecycle
+/// report, in tests) counts as in front.
+final appInFrontProvider = Provider<bool Function()>(
+  (ref) => () {
+    final now = WidgetsBinding.instance.lifecycleState;
+    return now == null || now == AppLifecycleState.resumed;
+  },
+);
+
+/// True from "Sign out everywhere" until the next sign-in: the session's
+/// end is the owner's own, whatever the server's last word was.
+final ownSignOutProvider = NotifierProvider<OwnSignOut, bool>(OwnSignOut.new);
+
+class OwnSignOut extends Notifier<bool> {
+  @override
+  bool build() {
+    ref.listen<AsyncValue<SessionState>>(sessionControllerProvider, (
+      previous,
+      next,
+    ) {
+      if (next.value is SessionSignedIn &&
+          previous?.value is! SessionSignedIn) {
+        state = false;
+      }
+    });
+    return false;
+  }
+
+  void set(bool value) => state = value;
 }
 
 final ownerSignOutProvider = Provider<OwnerSignOut>(OwnerSignOut.new);
@@ -66,16 +121,24 @@ final webDataCleanupProvider = Provider<void>((ref) {
   var running = Future<void>.value();
 
   Future<void> wipe() async {
+    // Marked first and cleared after: an app killed mid-wipe (swiped away
+    // right after Sign out) still clears at the next start (review wave
+    // 16 #5 #13).
+    try {
+      await store.write(webWipeKey, '1');
+    } on Object {
+      // Storage blocked: the wipe still runs in this run.
+    }
     try {
       await wiper.wipe();
-      await store.delete(webWipeKey);
     } on Object catch (e) {
       debugPrint('web data wipe failed: ${e.runtimeType}');
-      try {
-        await store.write(webWipeKey, '1');
-      } on Object {
-        // Storage blocked too: nothing more this run can do.
-      }
+      return;
+    }
+    try {
+      await store.delete(webWipeKey);
+    } on Object {
+      // Storage blocked: the next start wipes once more; harmless.
     }
   }
 

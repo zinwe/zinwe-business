@@ -14,6 +14,21 @@ const String appLockKey = 'zinwe.zinwe_business.app_lock';
 /// back; a quick look at another app (a file picker, a call) does not.
 const Duration relockAfter = Duration(seconds: 30);
 
+/// A lock setting that cannot be read in this long counts as a failed read
+/// (a stuck Keystore, L84(5)): the app does not stay blank behind it.
+const Duration lockReadTimeout = Duration(seconds: 3);
+
+/// Time since this app started on a clock the owner cannot set
+/// ([Stopwatch], monotonic). The background gap is timed on it as well as on
+/// the wall clock, so setting the phone's clock back never skips the lock
+/// (review wave 16 #4 #9). A monotonic clock may stop while the phone
+/// sleeps, so the wall clock still counts too: either one past
+/// [relockAfter], or a wall clock that went backwards, locks the app.
+final monotonicClockProvider = Provider<Duration Function()>((ref) {
+  final uptime = Stopwatch()..start();
+  return () => uptime.elapsed;
+});
+
 /// The app lock (Settings board "Unlock with fingerprint · Ask each time the
 /// app opens"). Local only: it guards this phone's screens, the token stays
 /// as it is (V15).
@@ -65,7 +80,12 @@ final appLockProvider = NotifierProvider<AppLock, AppLockState>(AppLock.new);
 
 class AppLock extends Notifier<AppLockState> {
   DateTime? _hiddenAt;
+  Duration? _hiddenTick;
   int _readSeq = 0;
+
+  /// The last read failed, so the app was locked without knowing the
+  /// setting: after an unlock it is read again.
+  bool _unsure = false;
 
   @override
   AppLockState build() {
@@ -77,6 +97,8 @@ class AppLock extends Notifier<AppLockState> {
       if (now is SessionSignedOut) {
         _readSeq++;
         _hiddenAt = null;
+        _hiddenTick = null;
+        _unsure = false;
         state = const AppLockState(loaded: true);
         // The setting belongs to the owner who turned it on.
         unawaited(_forget());
@@ -93,16 +115,48 @@ class AppLock extends Notifier<AppLockState> {
 
   DateTime _now() => ref.read(clockProvider)();
 
+  Duration _tick() => ref.read(monotonicClockProvider)();
+
+  /// The stored setting; null when it could not be read (an error, or no
+  /// answer within [lockReadTimeout]).
+  Future<bool?> _stored() async {
+    try {
+      final value = await ref
+          .read(keyValueStoreProvider)
+          .read(appLockKey)
+          .timeout(lockReadTimeout);
+      return value == '1';
+    } on Object {
+      return null;
+    }
+  }
+
   Future<void> _read({required bool lockNow}) async {
     final seq = ++_readSeq;
-    var on = false;
-    try {
-      on = await ref.read(keyValueStoreProvider).read(appLockKey) == '1';
-    } on Object {
-      // Storage blocked: the lock cannot be read, so it stays off this run.
-    }
+    final on = await _stored();
     if (!ref.mounted || seq != _readSeq) return;
+    if (on == null) {
+      // Fails closed (review wave 16 #4 #11): on a start, a lock that may
+      // be on is treated as on, with Unlock and Sign out. Right after a
+      // sign-in the owner has just proved who they are, and sign-out
+      // forgot the setting, so it is off.
+      _unsure = lockNow;
+      state = AppLockState(loaded: true, enabled: lockNow, locked: lockNow);
+      return;
+    }
+    _unsure = false;
     state = AppLockState(loaded: true, enabled: on, locked: on && lockNow);
+  }
+
+  /// After an unlock that followed a failed read: learn the real setting.
+  Future<void> _reread() async {
+    final seq = _readSeq;
+    final on = await _stored();
+    if (on == null || !ref.mounted || seq != _readSeq || state.checking) {
+      return;
+    }
+    _unsure = false;
+    if (!on) state = state.copyWith(enabled: false, locked: false);
   }
 
   Future<void> _forget() async {
@@ -116,16 +170,21 @@ class AppLock extends Notifier<AppLockState> {
   /// The app went to the background.
   void hidden() {
     // The unlock prompt itself can pause the app on some phones.
-    if (state.checking) return;
-    _hiddenAt ??= _now();
+    if (state.checking || _hiddenAt != null) return;
+    _hiddenAt = _now();
+    _hiddenTick = _tick();
   }
 
   /// The app is in front again.
   void shown() {
     final at = _hiddenAt;
+    final tick = _hiddenTick;
     _hiddenAt = null;
-    if (at == null || !state.enabled || state.locked) return;
-    if (_now().difference(at) >= relockAfter) {
+    _hiddenTick = null;
+    if (at == null || tick == null || !state.enabled || state.locked) return;
+    final wall = _now().difference(at);
+    final away = _tick() - tick;
+    if (away >= relockAfter || wall >= relockAfter || wall.isNegative) {
       state = state.copyWith(locked: true, clearMessage: true);
     }
   }
@@ -138,6 +197,7 @@ class AppLock extends Notifier<AppLockState> {
         .read(deviceAuthProvider)
         .check('Unlock Zinwe Business');
     if (!ref.mounted) return;
+    if (result == DeviceAuthResult.passed && _unsure) unawaited(_reread());
     state = switch (result) {
       DeviceAuthResult.passed => state.copyWith(
         locked: false,

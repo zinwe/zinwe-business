@@ -110,6 +110,13 @@ flutter {
     source = "../.."
 }
 
+dependencies {
+    // Theme.AppCompat for LaunchTheme / NormalTheme (res/values*/styles.xml):
+    // local_auth's BiometricPrompt needs an AppCompat theme on Android 8.1
+    // and below.
+    implementation("androidx.appcompat:appcompat:1.6.1")
+}
+
 // Firebase: apply google-services only when a flavour has its config file
 // (android/app/src/<flavour>/google-services.json, copied from the vault by
 // tools/copy-firebase.ps1). Builds work without it; a flavour without the file

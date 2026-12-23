@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased · 2026-12-23 · review wave 16 fixes (A3 part 1)
+
+- App lock fails closed: a lock setting that cannot be read (an error, or no answer within 3 s) locks a cold start,
+  with Unlock and Sign out; a fresh sign-in stays open. After an unlock that followed a failed read the setting is
+  read again. The 30 s relock is timed on a monotonic clock as well as the wall clock: either one past 30 s, or a
+  wall clock that went backwards, locks the app (setting the phone's clock back no longer skips the lock).
+- With the lock on, the screens are covered whenever the app is not in front (inactive, hidden, paused), so the
+  app switcher's picture shows no team, chat or requests. No `FLAG_SECURE` (screenshots stay allowed).
+- The gates keep one widget shape: deep links (`router.go`), tapped pushes and Back act on the router under a gate
+  and stay offstage until the lock or the Terms step is passed (tests pin this).
+- Terms step remembered: `zinwe.zinwe_business.terms_due` (`first` / `update`) keeps the last answer's
+  `needs_acceptance` until the accept succeeds, so a cold start offline or with `me` failing still shows the step;
+  the app stays covered until it is read (3 s at most). Forgotten on sign-out.
+- Sign out everywhere: the pause on the live channel is lifted only while the app is in front (`LiveLifecycle`
+  resumes it otherwise); the session end counts as the owner's own (`ownSignOutProvider`), so a 401 on another call
+  or a revoked live ticket during `/api/auth/logout/` shows no "signed out by the server" line; a failure after the
+  server already ended the session is not reported as a failure. Settings, the lock screen and the Terms step reset
+  their busy flag in `finally`.
+- Web-view wipe: `zinwe.zinwe_business.web_wipe` is written before every wipe and removed after it worked, so an app
+  killed mid-wipe clears at the next start.
+- Android: `LaunchTheme` / `NormalTheme` (day and night) inherit `Theme.AppCompat.*.NoActionBar`, with
+  `androidx.appcompat:appcompat:1.6.1`, as local_auth needs for BiometricPrompt on Android 8.1 and below;
+  `tools\check.ps1` fails on any other parent.
+- Tests: 79 (21 new in `test/gates_test.dart`).
+
 ## Unreleased · 2026-12-23 · A3 part 1: sign-in, shell, settings
 
 - MB3: owner sign-in from the SignIn board: password (`/api/auth/login/`; 400 `non_field_errors` = the board's

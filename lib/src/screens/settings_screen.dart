@@ -54,8 +54,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _signingOut = true;
       _signOutError = null;
     });
-    await ref.read(ownerSignOutProvider).here();
-    if (mounted) setState(() => _signingOut = false);
+    try {
+      await ref.read(ownerSignOutProvider).here();
+    } finally {
+      if (mounted) setState(() => _signingOut = false);
+    }
   }
 
   Future<void> _signOutEverywhere() async {
@@ -72,18 +75,29 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _signingOut = true;
       _signOutError = null;
     });
+    String? error;
     try {
       await ref.read(ownerSignOutProvider).everywhere();
     } on ApiError catch (e) {
-      if (!mounted) return;
-      setState(
-        () => _signOutError = e.problem == ApiProblem.offline
-            ? 'No connection. You are still signed in everywhere.'
-            : 'Couldn’t sign out everywhere. Try again in a minute.',
-      );
+      error = e.problem == ApiProblem.offline
+          ? 'No connection. You are still signed in everywhere.'
+          : _everywhereFailed;
+    } on Object {
+      // Not an API answer (a bug, a platform error): the buttons must
+      // still come back (review wave 16 #3).
+      error = _everywhereFailed;
+    } finally {
+      if (mounted) {
+        setState(() {
+          _signingOut = false;
+          _signOutError = error;
+        });
+      }
     }
-    if (mounted) setState(() => _signingOut = false);
   }
+
+  static const String _everywhereFailed =
+      'Couldn’t sign out everywhere. Try again in a minute.';
 
   Future<bool> _confirm({
     required String title,

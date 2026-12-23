@@ -62,12 +62,24 @@ enum _Gate { none, blank, lock, terms }
 class _OwnerGatesState extends ConsumerState<OwnerGates> {
   late final AppLifecycleListener _lifecycle;
 
+  /// Whether the app is in front ([AppLifecycleState.resumed]). Not in
+  /// front, with the lock on, the screens are covered, so the app switcher's
+  /// picture of the app shows no team, chat or requests (review wave 16
+  /// #15). Unknown (a test, the first frame) counts as in front.
+  bool _inFront = true;
+
   @override
   void initState() {
     super.initState();
+    final now = WidgetsBinding.instance.lifecycleState;
+    _inFront = now == null || now == AppLifecycleState.resumed;
     _lifecycle = AppLifecycleListener(
       onHide: () => ref.read(appLockProvider.notifier).hidden(),
       onShow: () => ref.read(appLockProvider.notifier).shown(),
+      onStateChange: (state) {
+        final front = state == AppLifecycleState.resumed;
+        if (front != _inFront && mounted) setState(() => _inFront = front);
+      },
     );
   }
 
@@ -81,31 +93,48 @@ class _OwnerGatesState extends ConsumerState<OwnerGates> {
   Widget build(BuildContext context) {
     final session = ref.watch(sessionControllerProvider).value;
     final lock = ref.watch(appLockProvider);
-    final needsTerms = ref.watch(
-      ownerAccountProvider.select((a) => a.needsTerms),
+    final terms = ref.watch(
+      ownerAccountProvider.select((a) => (a.termsKnown, a.needsTerms)),
     );
-    final gate = session is! SessionSignedIn
+    final signedIn = session is SessionSignedIn;
+    final gate = !signedIn
         ? _Gate.none
-        : !lock.loaded
+        : !lock.loaded || !terms.$1
         ? _Gate.blank
         : lock.covering
         ? _Gate.lock
-        : needsTerms
+        : terms.$2
         ? _Gate.terms
         : _Gate.none;
-    if (gate == _Gate.none) return widget.child;
+    final private = signedIn && lock.enabled && !_inFront;
+    // One shape for every gate, so the router's screens keep their state
+    // while a gate opens and closes. Deep links, push taps and Back all
+    // act on the router underneath; it stays offstage until the gate is
+    // passed.
     return Stack(
       fit: StackFit.expand,
       children: [
-        Offstage(child: TickerMode(enabled: false, child: widget.child)),
+        Offstage(
+          offstage: gate != _Gate.none,
+          child: TickerMode(enabled: gate == _Gate.none, child: widget.child),
+        ),
         switch (gate) {
+          _Gate.none => const SizedBox.shrink(key: ValueKey(_Gate.none)),
           _Gate.lock => const _Cover(key: ValueKey(_Gate.lock), LockScreen()),
           _Gate.terms => const _Cover(
             key: ValueKey(_Gate.terms),
             TermsScreen(),
           ),
-          _ => const ColoredBox(color: ZinweColors.surface),
+          _Gate.blank => const ColoredBox(
+            key: ValueKey(_Gate.blank),
+            color: ZinweColors.surface,
+          ),
         },
+        if (private)
+          const ColoredBox(
+            key: ValueKey('private'),
+            color: ZinweColors.surface,
+          ),
       ],
     );
   }
